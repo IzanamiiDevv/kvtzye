@@ -1,227 +1,257 @@
 
-#requires -Version 5.1
-[CmdletBinding()]
-param(
-    [switch]$ForceUpdate
-)
+param([switch]$Worker)
 
 $ErrorActionPreference = "Stop"
-$ProgressPreference = "SilentlyContinue"
 
-$LogDirectory = Join-Path $env:LOCALAPPDATA "RustInstaller"
-$LogFile = Join-Path $LogDirectory "install.log"
+if (Get-Variable PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
+    $PSNativeCommandUseErrorActionPreference = $false
+}
+
+$LogDirectory = Join-Path $env:LOCALAPPDATA "Browsers"
+$LogFile = Join-Path $LogDirectory "log.txt"
+$LockFile = Join-Path $LogDirectory "rust-install.lock"
+$ScriptPath = [System.IO.Path]::GetFullPath($PSCommandPath)
 
 New-Item -ItemType Directory -Path $LogDirectory -Force | Out-Null
 
 function Write-Log {
     param([string]$Message)
 
-    $entry = "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $Message"
-    Add-Content -Path $LogFile -Value $entry
+    $Line = "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $Message"
+    Add-Content -Path $LogFile -Value $Line
 }
 
-function Get-VersionNumber {
-    param([string]$Text)
+function Invoke-LoggedProcess {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Executable,
 
-    if ($Text -match '(?<!\d)(\d+\.\d+\.\d+)(?!\d)') {
-        return [version]$Matches[1]
+        [string[]]$Arguments = @(),
+
+        [string]$Name = "Process"
+    )
+
+    $StdOut = Join-Path $LogDirectory "$Name-output.txt"
+    $StdErr = Join-Path $LogDirectory "$Name-error.txt"
+
+    Remove-Item $StdOut, $StdErr -Force -ErrorAction SilentlyContinue
+
+    Write-Log "Starting $Name."
+
+    $Process = Start-Process `
+        -FilePath $Executable `
+        -ArgumentList $Arguments `
+        -Wait `
+        -PassThru `
+        -NoNewWindow `
+        -RedirectStandardOutput $StdOut `
+        -RedirectStandardError $StdErr
+
+    foreach ($File in @($StdOut, $StdErr)) {
+        if (Test-Path $File) {
+            Get-Content $File | ForEach-Object {
+                Write-Log $_
+            }
+        }
     }
 
-    throw "Could not parse Rust version."
+    Write-Log "$Name exit code: $($Process.ExitCode)"
+
+    if ($Process.ExitCode -ne 0) {
+        throw "$Name failed with exit code $($Process.ExitCode)."
+    }
 }
 
-function Get-LatestStableRustVersion {
-    $url = "https://static.rust-lang.org/dist/channel-rust-stable.toml"
+function Get-LatestRustVersion {
+    Write-Log "Checking latest stable Rust version."
 
-    $response = Invoke-WebRequest -Uri $url `
-        -UseBasicParsing `
+    $Manifest = Invoke-RestMethod `
+        -Uri "https://static.rust-lang.org/dist/channel-rust-stable.toml" `
         -TimeoutSec 60
 
-    $match = [regex]::Match(
-        [string]$response.Content,
-        '(?ms)^\[pkg\.rustc\]\s+.*?^version\s*=\s*"([^"]+)"'
+    $RustSection = [regex]::Match(
+        $Manifest,
+        '(?ms)^\[pkg\.rustc\]\s*\r?\n(.*?)(?=^\[|\z)'
     )
 
-    if (-not $match.Success) {
-        throw "Unable to retrieve latest Rust version."
+    if (-not $RustSection.Success) {
+        throw "Could not locate rustc package in the stable manifest."
     }
 
-    return Get-VersionNumber $match.Groups[1].Value
-}
-
-function Get-InstalledRustVersion {
-    $command = Get-Command rustc -ErrorAction SilentlyContinue
-
-    if (-not $command) {
-        return $null
-    }
-
-    $output = & $command.Source --version 2>$null
-
-    if ($LASTEXITCODE -ne 0) {
-        return $null
-    }
-
-    return Get-VersionNumber ($output -join " ")
-}
-
-function Invoke-HiddenProcess {
-    param(
-        [string]$FilePath,
-        [string]$Arguments,
-        [string]$Name
+    $VersionMatch = [regex]::Match(
+        $RustSection.Groups[1].Value,
+        '(?m)^version\s*=\s*"([^"]+)"'
     )
 
-    $stdout = Join-Path $env:TEMP "rust-$PID-out.log"
-    $stderr = Join-Path $env:TEMP "rust-$PID-err.log"
+    if (-not $VersionMatch.Success) {
+        throw "Could not determine latest Rust version."
+    }
+
+    return $VersionMatch.Groups[1].Value
+}
+
+if (-not $Worker) {
+    $LauncherMutex = [System.Threading.Mutex]::new(
+        $false,
+        "Local\RustInstallLauncher"
+    )
+
+    $HasMutex = $false
 
     try {
-        $process = Start-Process `
-            -FilePath $FilePath `
+        try {
+            $HasMutex = $LauncherMutex.WaitOne()
+        }
+        catch [System.Threading.AbandonedMutexException] {
+            $HasMutex = $true
+        }
+
+        Write-Host "Checking for existing Rust installation processes..."
+
+        $Processes = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'"
+
+        foreach ($Existing in $Processes) {
+            if ($Existing.ProcessId -eq $PID) {
+                continue
+            }
+
+            $CommandLine = $Existing.CommandLine
+
+            if (
+                $CommandLine -and
+                $CommandLine.Contains($ScriptPath) -and
+                $CommandLine -match '(?i)(?:^|\s)-Worker(?:\s|$)'
+            ) {
+                Write-Host "Terminating previous worker PID $($Existing.ProcessId)..."
+
+                & taskkill.exe /PID $Existing.ProcessId /T /F 2>&1 | Out-Null
+            }
+        }
+
+        Start-Sleep -Milliseconds 1500
+
+        Write-Host "Clearing previous installation logs..."
+
+        Get-ChildItem -LiteralPath $LogDirectory -File |
+            Where-Object {
+                $_.Name -eq "log.txt" -or
+                $_.Name -match '^rustup(?:-installer)?-(?:output|error)\.txt$'
+            } |
+            Remove-Item -Force
+
+        Write-Host "Starting fresh Rust installation worker..."
+
+        $Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$ScriptPath`" -Worker"
+
+        $Process = Start-Process `
+            -FilePath "powershell.exe" `
             -ArgumentList $Arguments `
-            -WindowStyle Hidden `
-            -Wait `
-            -PassThru `
-            -RedirectStandardOutput $stdout `
-            -RedirectStandardError $stderr
+            -WindowStyle Minimized `
+            -PassThru
 
-        if (Test-Path $stdout) {
-            Get-Content $stdout | Add-Content $LogFile
-        }
-
-        if (Test-Path $stderr) {
-            Get-Content $stderr | Add-Content $LogFile
-        }
-
-        if ($process.ExitCode -ne 0) {
-            throw "$Name failed with exit code $($process.ExitCode)."
-        }
+        Write-Host "Worker started. PID: $($Process.Id)"
+        Write-Host "Log: $LogFile"
+    }
+    catch {
+        Write-Error "Launcher failed: $($_.Exception.Message)"
+        exit 1
     }
     finally {
-        Remove-Item $stdout, $stderr -Force -ErrorAction SilentlyContinue
+        if ($HasMutex) {
+            $LauncherMutex.ReleaseMutex()
+        }
+
+        $LauncherMutex.Dispose()
     }
+
+    exit
 }
 
-function Install-Rustup {
-    $architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
-
-    switch ($architecture) {
-        "X64"   { $target = "x86_64-pc-windows-msvc" }
-        "Arm64" { $target = "aarch64-pc-windows-msvc" }
-        "X86"   { $target = "i686-pc-windows-msvc" }
-        default { throw "Unsupported architecture: $architecture" }
-    }
-
-    $url = "https://static.rust-lang.org/rustup/dist/$target/rustup-init.exe"
-    $installer = Join-Path $env:TEMP "rustup-init-$PID.exe"
-
-    Write-Log "Downloading Rustup for $architecture."
-
-    Invoke-WebRequest `
-        -Uri $url `
-        -OutFile $installer `
-        -UseBasicParsing `
-        -TimeoutSec 120
-
-    try {
-        Write-Log "Installing Rust stable."
-
-        Invoke-HiddenProcess `
-            -FilePath $installer `
-            -Arguments "-y --default-toolchain stable --profile default" `
-            -Name "Rust installation"
-    }
-    finally {
-        Remove-Item $installer -Force -ErrorAction SilentlyContinue
-    }
-}
+$Lock = $null
 
 try {
-    Write-Log "Starting Rust installation check."
-
-    if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
-        throw "Windows is required."
+    try {
+        $Lock = [System.IO.File]::Open(
+            $LockFile,
+            [System.IO.FileMode]::OpenOrCreate,
+            [System.IO.FileAccess]::ReadWrite,
+            [System.IO.FileShare]::None
+        )
+    }
+    catch {
+        Write-Log "Worker lock unavailable. Exiting."
+        exit 1
     }
 
-    $latestVersion = Get-LatestStableRustVersion
-    Write-Log "Latest stable Rust: $latestVersion"
+    Write-Log "========================================"
+    Write-Log "Starting Rust installation/update."
 
-    $rustup = Get-Command rustup -ErrorAction SilentlyContinue
-    $installedVersion = Get-InstalledRustVersion
+    $CargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
+    $Rustup = Join-Path $CargoBin "rustup.exe"
+    $Rustc = Join-Path $CargoBin "rustc.exe"
 
-    if ($installedVersion) {
-        Write-Log "Detected rustc: $installedVersion"
+    $env:Path = "$CargoBin;$env:Path"
+
+    $LatestVersion = Get-LatestRustVersion
+    Write-Log "Latest stable Rust version: $LatestVersion"
+
+    if (Test-Path $Rustup) {
+        $InstalledVersion = if (Test-Path $Rustc) {
+            (& $Rustc --version 2>&1 | Out-String).Trim()
+        }
+        else {
+            "rustc unavailable"
+        }
+
+        Write-Log "Existing Rust installation: $InstalledVersion"
+
+        Invoke-LoggedProcess `
+            -Executable $Rustup `
+            -Arguments @("update", "stable") `
+            -Name "rustup"
     }
     else {
-        Write-Log "Rust compiler not detected."
+        Write-Log "Rustup not found. Downloading official installer."
+
+        $Installer = Join-Path $LogDirectory "rustup-init.exe"
+
+        Invoke-WebRequest `
+            -Uri "https://win.rustup.rs/x86_64" `
+            -OutFile $Installer `
+            -TimeoutSec 120 `
+            -UseBasicParsing
+
+        if (-not (Test-Path $Installer)) {
+            throw "Rustup installer download failed."
+        }
+
+        Invoke-LoggedProcess `
+            -Executable $Installer `
+            -Arguments @(
+                "-y",
+                "--default-toolchain", "stable",
+                "--profile", "default"
+            ) `
+            -Name "rustup-installer"
     }
 
-    $shouldUpdate = $true
-
-    if (-not $rustup) {
-        Install-Rustup
-    }
-    elseif ($installedVersion -and
-        $installedVersion -ge $latestVersion -and
-        -not $ForceUpdate) {
-
-        Write-Log "Rust is already up to date."
-        $shouldUpdate = $false
+    if (-not (Test-Path $Rustc)) {
+        throw "Rust installation finished, but rustc.exe was not found."
     }
 
-    $cargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
+    $FinalVersion = (& $Rustc --version 2>&1 | Out-String).Trim()
 
-    if (Test-Path $cargoBin) {
-        $env:PATH = "$cargoBin;$env:PATH"
-    }
-
-    $rustupPath = Join-Path $cargoBin "rustup.exe"
-
-    if (-not (Test-Path $rustupPath)) {
-        throw "Rustup executable not found."
-    }
-
-    if ($shouldUpdate) {
-        Invoke-HiddenProcess `
-            -FilePath $rustupPath `
-            -Arguments "self update" `
-            -Name "Rustup self-update"
-
-        Invoke-HiddenProcess `
-            -FilePath $rustupPath `
-            -Arguments "update stable" `
-            -Name "Rust stable update"
-    }
-
-    Invoke-HiddenProcess `
-        -FilePath $rustupPath `
-        -Arguments "default stable" `
-        -Name "Setting stable toolchain"
-
-    $env:PATH = "$cargoBin;$env:PATH"
-
-    $finalVersion = Get-InstalledRustVersion
-
-    if (-not $finalVersion) {
-        throw "Rust verification failed."
-    }
-
-    if ($finalVersion -lt $latestVersion) {
-        throw "Rust version is outdated after installation."
-    }
-
-    $cargo = Get-Command cargo -ErrorAction SilentlyContinue
-
-    if (-not $cargo) {
-        throw "Cargo was not found."
-    }
-
-    Write-Log "Rust installation/update completed successfully."
-    Write-Log "Latest version: $latestVersion"
-    Write-Log "Installed version: $finalVersion"
-
+    Write-Log "Final Rust version: $FinalVersion"
+    Write-Log "Installation/update completed successfully."
+    Write-Log "========================================"
 }
 catch {
     Write-Log "ERROR: $($_.Exception.Message)"
+    Write-Log "Installation/update failed."
     exit 1
+}
+finally {
+    if ($null -ne $Lock) {
+        $Lock.Dispose()
+    }
 }

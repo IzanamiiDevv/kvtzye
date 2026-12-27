@@ -1,0 +1,6 @@
+*.log
+*.pdb
+*.zip
+elevate_debug.txt
+ieaxi_*_probe.txt
+ieaxi_lab_title.txt

@@ -1,2 +1,1 @@
-listener/.venv/
-payload/.venv/
+bin/*

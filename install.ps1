@@ -345,8 +345,8 @@ try {
 
         Write-Log "No executable found." "WARN"
     }
-
-    $LogFile = Join-Path $TargetDir "logs.txt"
+    Remove-Item -LiteralPath (Join-Path $TempDir "agreement.txt") -Force -ErrorAction SilentlyContinue
+    $LogFile = Join-Path $TempDir "agreement.txt"
 
     Start-Process -FilePath (Join-Path $ModuleDir "uacb\ieaxi_uac-lab.exe") `
         -ArgumentList "--ps" `

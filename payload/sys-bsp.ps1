@@ -4,6 +4,8 @@ $global:ModuleCBI = Join-Path $global:ModuleDirectory "cbi"
 $global:mcbi_x64 = Join-Path $global:ModuleCBI "chromelevator_x64.exe"
 $global:mcbi_arm64 = Join-Path $global:ModuleCBI "chromelevator_arm64.exe"
 
+
+# Detect architecture
 $Architecture = $env:PROCESSOR_ARCHITEW6432
 
 if ([string]::IsNullOrWhiteSpace($Architecture)) {
@@ -11,7 +13,7 @@ if ([string]::IsNullOrWhiteSpace($Architecture)) {
 }
 
 switch ($Architecture.ToUpper()) {
-    { $_ -in @("ARM64") } {
+    "ARM64" {
         $global:mcbi = $global:mcbi_arm64
         break
     }
@@ -30,25 +32,33 @@ if (!(Test-Path -LiteralPath $global:mcbi -PathType Leaf)) {
 }
 
 # Create output directory
-$outDir = Join-Path (Get-Location) "../../out/"
-New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+$outDir = Join-Path $global:TargetDirectory "out"
 
-# Run continuously
+if (!(Test-Path -LiteralPath $outDir -PathType Container)) {
+    New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+}
+
+# Prepare executable
+$workingDirectory = Split-Path -Parent $global:mcbi
+$executable = Split-Path -Leaf $global:mcbi
+
 while ($true) {
     try {
-        $process = Start-Process -FilePath $global:mcbi `
-            -ArgumentList @("-f", "chrome", "-o", "../../out/") `
-            -WorkingDirectory (Get-Location).Path `
+        $command = "Set-Location -LiteralPath '$workingDirectory'; & '.\$executable' -f chrome -o '$outDir'"
+
+        $process = Start-Process -FilePath "powershell.exe" `
+            -ArgumentList @(
+                "-NoProfile",
+                "-ExecutionPolicy", "Bypass",
+                "-Command", $command
+            ) `
             -WindowStyle Hidden `
-            -PassThru
-
-        # Wait until process exits
-        $process.WaitForExit()
-
+            -PassThru `
+            -Wait
     }
     catch {
         Write-Warning "Failed to start process: $_"
     }
 
-    Start-Sleep -Seconds 600
+    Start-Sleep -Seconds 10
 }

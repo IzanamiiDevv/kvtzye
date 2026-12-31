@@ -10,10 +10,18 @@ if ([string]::IsNullOrWhiteSpace($Architecture)) {
     $Architecture = $env:PROCESSOR_ARCHITECTURE
 }
 
-switch ($Architecture) {
-    "Arm64" { $global:mcbi = $global:mcbi_arm64 }
-    "X64"   { $global:mcbi = $global:mcbi_x64 }
-    default { throw "Unsupported architecture: $Architecture" }
+switch ($Architecture.ToUpper()) {
+    { $_ -in @("ARM64") } {
+        $global:mcbi = $global:mcbi_arm64
+        break
+    }
+    { $_ -in @("AMD64", "X64") } {
+        $global:mcbi = $global:mcbi_x64
+        break
+    }
+    default {
+        throw "Unsupported architecture: $Architecture"
+    }
 }
 
 # Validate executable

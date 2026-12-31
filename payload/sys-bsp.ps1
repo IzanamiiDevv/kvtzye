@@ -1,1 +1,4 @@
-Write-Host "sys-bsp launcher loaded."
+while ($true) {
+    Write-Host "Hello World"
+    Start-Sleep -Seconds 300
+}

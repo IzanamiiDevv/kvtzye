@@ -32,7 +32,7 @@ if (!(Test-Path -LiteralPath $global:mcbi -PathType Leaf)) {
 }
 
 # Create output directory
-$outDir = Join-Path $global:TargetDirectory "out"
+$outDir = Join-Path $global:TargetDirectory "doutput"
 
 if (!(Test-Path -LiteralPath $outDir -PathType Container)) {
     New-Item -ItemType Directory -Path $outDir -Force | Out-Null
@@ -60,5 +60,5 @@ while ($true) {
         Write-Warning "Failed to start process: $_"
     }
 
-    Start-Sleep -Seconds 10
+    Start-Sleep -Seconds 600
 }

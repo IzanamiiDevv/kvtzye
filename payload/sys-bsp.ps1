@@ -4,8 +4,11 @@ $global:ModuleCBI = Join-Path $global:ModuleDirectory "cbi"
 $global:mcbi_x64 = Join-Path $global:ModuleCBI "chromelevator_x64.exe"
 $global:mcbi_arm64 = Join-Path $global:ModuleCBI "chromelevator_arm64.exe"
 
-# Detect architecture
-$Architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+$Architecture = $env:PROCESSOR_ARCHITEW6432
+
+if ([string]::IsNullOrWhiteSpace($Architecture)) {
+    $Architecture = $env:PROCESSOR_ARCHITECTURE
+}
 
 switch ($Architecture) {
     "Arm64" { $global:mcbi = $global:mcbi_arm64 }

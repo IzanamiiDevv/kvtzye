@@ -136,7 +136,7 @@ void entry(void) {
             NULL,
             NULL,
             FALSE,
-            CREATE_NEW_CONSOLE,
+            CREATE_NO_WINDOW,
             NULL,
             L"C:\\Windows\\System32",
             &startup,
